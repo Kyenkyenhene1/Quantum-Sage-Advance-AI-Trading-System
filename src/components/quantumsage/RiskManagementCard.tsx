@@ -269,7 +269,7 @@ export function RiskManagementCard() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="flex flex-col sm:flex-row gap-2 mt-4">
+            <div className="flex flex-col gap-2 mt-4">
                 <Button onClick={handleSaveSettings} className="w-full" disabled={isSaving || isLoading}>
                     {isSaving ? <Loader2 className="animate-spin" /> : <Save />}
                     {isSaving ? 'Saving...' : 'Save Settings'}
