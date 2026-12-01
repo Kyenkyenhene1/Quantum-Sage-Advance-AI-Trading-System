@@ -98,6 +98,25 @@ describe('ML signal journal endpoint', () => {
     expect(logExecution).not.toHaveBeenCalled()
   })
 
+  it('accepts the MT5 monthly timeframe code', async () => {
+    vi.mocked(getExecutionIdentity).mockReturnValue({ ok: true, accountId: 'trusted-account' })
+    vi.mocked(logExecution).mockResolvedValue(true)
+    const res = makeRes()
+    await handler(makeReq('POST', {
+      signalId: 'monthly-prediction',
+      modelId: 'gold-direction-model',
+      modelVersion: '2026-11-17',
+      symbol: 'GOLD',
+      timeframe: 'MN1',
+      signal: 'Hold',
+      confidence: 50,
+      signalTime: '2026-11-17T10:00:00Z',
+      trainingDataThrough: '2026-10-31T23:59:59Z',
+    }), res)
+
+    expect(res.statusCode).toBe(201)
+  })
+
   it('exports only the authenticated account signal records as CSV', async () => {
     vi.mocked(getExecutionIdentity).mockReturnValue({ ok: true, accountId: 'trusted-account' })
     vi.mocked(readAuditLines).mockResolvedValue([

@@ -11,8 +11,6 @@ export type AuditEntry = {
 }
 
 let pool: Pool | null = null
-let prepared: any = null
-
 export function initAuditPg(pgUrl?: string) {
   const url = pgUrl || process.env.AUDIT_PG_URL
   if (!url) throw new Error('AUDIT_PG_URL not configured')

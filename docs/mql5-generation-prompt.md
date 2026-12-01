@@ -1,5 +1,7 @@
 
-# Prompt for Generating the QuantumSage MQL5 Expert Advisor
+# Legacy prompt for generating the QuantumSage MQL5 Expert Advisor
+
+> This is a historical specification, not the current implementation or an accurate description of the app's integration. In particular, MQL5 `OnChartEvent` does not provide an HTTP server, and the app does not expose dashboard-driven EA controls. The current outbound-WebRequest EA and its real integration contract are documented in [mql5-ea-integration.md](./mql5-ea-integration.md) and implemented in `mql5/QuantumSageEA.mq5`.
 
 ## --- Role & Goal ---
 You are an expert MQL5 programmer with extensive experience in creating complex, multi-strategy Expert Advisors (EAs) that include web communication for external dashboard control.

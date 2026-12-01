@@ -63,7 +63,7 @@ export async function logExecution(entry: AuditEntry) {
   return await writeFileEntry(entry)
 }
 
-export async function readAuditLines(limit = 100) {
+export async function readAuditLines(limit = 100): Promise<AuditEntry[]> {
   if (process.env.AUDIT_PG_URL) {
     try {
       await initAuditPg(process.env.AUDIT_PG_URL)

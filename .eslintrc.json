@@ -1,7 +1,19 @@
 {
   "root": true,
   "extends": ["next/core-web-vitals", "eslint:recommended", "plugin:react/recommended"],
+  "overrides": [
+    {
+      "files": ["**/*.ts", "**/*.tsx"],
+      "rules": {
+        "no-undef": "off",
+        "no-redeclare": "off",
+        "no-unused-vars": "off",
+        "react/prop-types": "off"
+      }
+    }
+  ],
   "rules": {
+    "no-empty": ["error", { "allowEmptyCatch": true }],
     "react/react-in-jsx-scope": "off"
   },
   "env": {

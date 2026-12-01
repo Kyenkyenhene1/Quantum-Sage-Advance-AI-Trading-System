@@ -92,7 +92,7 @@ describe('execute-order handler', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('recomputes aggregate risk before forwarding an order', async () => {
+  it('fails closed until broker-trusted risk inputs are available', async () => {
     process.env.SERVER_SIDE_API_KEY = 'server-key-that-is-at-least-32-characters'
     process.env.TRADING_ACCOUNT_ID = 'account-1'
     process.env.ORDER_EXECUTOR_URL = 'https://executor.example/exec'
@@ -104,14 +104,11 @@ describe('execute-order handler', () => {
       headers: { get: () => 'application/json' },
     })
     globalThis.fetch = fetchMock as any
-    const order = validOrder()
-    order.layers[0].lots = 0.5
-
     const res = makeRes()
-    await handler(makeReq(order, { 'x-api-key': 'server-key-that-is-at-least-32-characters' }), res)
+    await handler(makeReq(validOrder(), { 'x-api-key': 'server-key-that-is-at-least-32-characters' }), res)
 
-    expect(res.statusCode).toBe(400)
-    expect(res._body.error).toBe('Aggregate risk exceeds configured cap')
+    expect(res.statusCode).toBe(503)
+    expect(res._body.executionEnabled).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
   })
 })

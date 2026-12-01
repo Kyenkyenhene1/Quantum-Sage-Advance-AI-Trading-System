@@ -2,6 +2,8 @@
 
 This document summarizes recommended practices for stop-loss (SL), take-profit (TP), and number/size of layers (pyramiding) for the QuantumSage system. It includes practical formulas, concrete examples, and implementation guidance you can adopt in `src/lib/risk.ts`.
 
+> **Current implementation status:** The sizing endpoints return estimates from caller-supplied values only. Live execution is deliberately disabled until account balance/equity, instrument metadata, market prices, and drawdown state are verified through a trusted broker integration. Do not use these estimates as live risk controls.
+
 ## Key Principles
 
 - Risk per trade (account-level): prefer 0.5%–2% of account equity per directional trade. 1% is a common default.
@@ -135,11 +137,11 @@ Use HTTPS, strong credentials, and rotate keys periodically. For production mult
 ## Putting it all together (recommended)
 
 1. A client or EA calls `POST /api/place-order` to obtain suggested sizing and layers.
-2. A trusted server-side EA reviews the proposal and builds an `/api/execute-order` payload containing the validated order fields (`pair`, `direction`, `entryPrice`, `accountBalance`, `pipValuePerLot`, `stopLossPips`, `baseLots`, `totalLots`, and `layers`). Call it with `x-api-key` or `Authorization: Bearer` using `SERVER_SIDE_API_KEY`. Never make this request from browser code. The server binds the configured account ID, enforces risk/daily limits, and forwards to the executor configured in `ORDER_EXECUTOR_URL`.
-3. Server returns executor response and logs the action for audit (Sentry/metrics).
+2. Do not send the proposal to a live executor through `/api/execute-order`: that endpoint currently fails closed with HTTP 503. It will remain disabled until a trusted broker adapter supplies and verifies account state and instrument metadata, and the server independently validates the order against those values.
+3. Before enabling execution, add broker-backed integration tests for risk limits, drawdown halts, daily caps, and rejected/duplicate orders.
 
 ## Next steps for production
 
-- Add audit logging for all `execute-order` calls.
-- Enforce per-user / per-account rate limits and daily trade caps in the server.
-- Add integration tests that run against a staging executor endpoint.
+- Implement an authenticated broker adapter that provides account equity/balance, open exposure, recent realized losses, quotes, and symbol contract specifications.
+- Recalculate risk and drawdown server-side from that verified state; do not trust values supplied in the order request.
+- Only then re-enable execution with per-account limits, idempotency, audit logging, and integration tests against a staging executor.

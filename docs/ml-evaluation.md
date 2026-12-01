@@ -2,6 +2,8 @@
 
 The current Genkit flows explain signals and assess settings; they do not train or emit the Buy/Sell model predictions. The prediction source is external (for example, an EA or inference service). This workflow records those actual predictions so they can be evaluated against prices observed afterward. The EMA crossover is not used as a substitute for the ML model.
 
+The dashboard does not currently have a broker account, positions, market news, or live prediction feed connected, and it does not train a model. These panels now show an unavailable state instead of fabricated sample values. `/api/place-order` and `/api/signal-execute` are proposal-only; `/api/execute-order` and auto-execution fail closed until trusted broker state and instrument metadata are integrated.
+
 ## 1. Send each real model prediction to the journal
 
 Call `POST /api/ml-signals` from the trusted server-side EA or inference service—not browser code. Use the same `SERVER_SIDE_API_KEY` and configured `TRADING_ACCOUNT_ID` as the execution service. Record each model output once, including `Hold` predictions, under a stable model version.

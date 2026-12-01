@@ -1,6 +1,6 @@
 # Quantum Sage Advance AI Trading System
 
-Quantum Sage is a Next.js trading dashboard and API with Genkit-powered analysis flows, risk-sizing helpers, audit/metrics support, and REST integration for external trading systems.
+Quantum Sage is a Next.js trading dashboard and API with Genkit-powered analysis flows, risk-sizing helpers, and audit/metrics support. Sizing endpoints are proposal-only; live execution is disabled until a trusted broker account and instrument-data integration is implemented.
 
 > **Trading risk:** This software does not guarantee profitability. Keep the system in paper-trading mode until you have validated your own strategy with broker data, realistic costs, and out-of-sample results. Never commit credentials or expose server-side execution keys to browser code.
 
@@ -20,6 +20,7 @@ npm run dev
 ```
 
 Set the required local environment values in `.env.local` before enabling AI or execution integrations. Do not commit `.env.local`.
+For a development-only dashboard preview, open `http://localhost:3000/preview`. It uses a clearly labeled local preview identity and does not provide broker data or enable trading.
 
 ## Validation
 

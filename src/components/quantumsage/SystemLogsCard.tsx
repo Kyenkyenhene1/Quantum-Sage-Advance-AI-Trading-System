@@ -9,7 +9,7 @@ import { Terminal, Download, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { useState, useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { format } from 'date-fns';
 
 type LogType = 'info' | 'success' | 'error' | 'warning';

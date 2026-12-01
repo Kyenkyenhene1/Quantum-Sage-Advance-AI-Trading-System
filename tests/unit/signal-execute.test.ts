@@ -45,24 +45,25 @@ describe('signal-execute handler', () => {
   })
 
   it('returns computed sizing and enforces 5 layers', async () => {
-    const req = makeReq({ pair: 'EURUSD', direction: 'Buy', entryPrice: 1.1, accountBalance: 10000, stopLossPips: 50, pipValuePerLot: 10, confidence: 90, autoExecute: false })
+    const req = makeReq({ pair: 'EURUSD', direction: 'Buy', entryPrice: 1.1, accountBalance: 10000, riskPerTradePct: 2, stopLossPips: 50, pipValuePerLot: 10, confidence: 90, autoExecute: false })
     const res = makeRes()
     await handler(req, res)
     expect(res.statusCode).toBe(200)
     expect(res._body.ok).toBe(true)
+    expect(res._body.riskPerTradePct).toBe(2)
     expect(res._body.layers.length).toBeGreaterThanOrEqual(5)
   })
 
-  it('attempts execution when confidence >= threshold and autoExecute true', async () => {
+  it('fails closed for authenticated auto-execution until broker state is trusted', async () => {
     const req = makeReq({ pair: 'EURUSD', direction: 'Buy', entryPrice: 1.1, accountBalance: 10000, stopLossPips: 50, pipValuePerLot: 10, confidence: 95, confidenceThreshold: 80, autoExecute: true })
     req.headers['x-api-key'] = 'test-server-side-key-that-is-at-least-32-chars'
     const res = makeRes()
     process.env.ORDER_EXECUTOR_URL = 'https://executor.example/exec'
     process.env.ORDER_EXECUTOR_API_KEY = 'testkey'
     await handler(req, res)
-    expect(res.statusCode).toBe(200)
-    expect(res._body.ok).toBe(true)
-    expect(res._body.executeResult).toBeDefined()
+    expect(res.statusCode).toBe(503)
+    expect(res._body.executionEnabled).toBe(false)
+    expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
   it('rejects unauthenticated auto-execution', async () => {
@@ -74,7 +75,7 @@ describe('signal-execute handler', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 
-  it('halts at the consecutive-loss limit', async () => {
+  it('rejects caller-supplied drawdown state', async () => {
     const req = makeReq({
       pair: 'EURUSD',
       direction: 'Buy',
@@ -87,8 +88,8 @@ describe('signal-execute handler', () => {
     })
     const res = makeRes()
     await handler(req, res)
-    expect(res.statusCode).toBe(429)
-    expect(res._body.drawdownState.isConsecutiveLossLimitBreached).toBe(true)
+    expect(res.statusCode).toBe(400)
+    expect(res._body.error).toBe('Invalid request')
     expect(globalThis.fetch).not.toHaveBeenCalled()
   })
 

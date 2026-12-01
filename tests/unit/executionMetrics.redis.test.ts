@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 
-// Ensure REDIS_URL is set before importing the module
-process.env.REDIS_URL = process.env.REDIS_URL || 'redis://localhost:6379'
+const redisDescribe = process.env.REDIS_URL || process.env.REDIS ? describe : describe.skip
 
 let metrics: any
 
@@ -17,7 +16,7 @@ afterAll(async () => {
   }
 })
 
-describe('executionMetrics Redis integration', () => {
+redisDescribe('executionMetrics Redis integration', () => {
   it('increments and reads daily counters', async () => {
     const account = `test-redis-${Date.now()}`
     const before = await metrics.getDailyExecutionCount(account)

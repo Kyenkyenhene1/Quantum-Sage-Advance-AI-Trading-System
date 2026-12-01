@@ -18,6 +18,7 @@ const PlaceOrderSchema = z.object({
   riskPerTradePct: z.number().finite().positive().max(100).optional(),
   confidence: z.number().finite().min(0).max(100).optional(),
   currentATR: z.number().finite().positive().optional(),
+  applyVolatilityAdjustment: z.boolean().optional(),
   layerConfig: z
     .object({
       layers: z.number().int().min(1).max(10).optional(),
@@ -51,6 +52,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     riskPerTradePct = 1,
     confidence = 50,
     currentATR = 30,
+    applyVolatilityAdjustment = true,
     layerConfig,
     desiredTakeProfitPips,
   } = parsed.data
@@ -66,7 +68,9 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let baseLots = computePositionSize({ accountBalance, riskPerTradePct, stopLossPips, pipValuePerLot })
 
     // VOLATILITY-ADJUSTED SIZING
-    const adjustedLots = computeVolatilityAdjustedLots(baseLots, currentATR)
+    const adjustedLots = applyVolatilityAdjustment
+      ? computeVolatilityAdjustedLots(baseLots, currentATR)
+      : baseLots
     const volatilityRatio = adjustedLots / baseLots
     baseLots = adjustedLots
 
@@ -116,13 +120,21 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       stopLossPips,
       desiredTakeProfitPips: desiredTakeProfitPips ?? null,
       volatilityAdjustment: {
-        currentATR: Number(currentATR.toFixed(2)),
+        enabled: applyVolatilityAdjustment,
+        currentATR: applyVolatilityAdjustment ? Number(currentATR.toFixed(2)) : null,
         adjustmentRatio: Number(volatilityRatio.toFixed(2)),
-        note: volatilityRatio < 1 ? 'High volatility - reduced position' : volatilityRatio > 1 ? 'Low volatility - increased position' : 'Normal volatility - standard sizing',
+        note: !applyVolatilityAdjustment
+          ? 'Disabled by request'
+          : volatilityRatio < 1
+            ? 'High volatility - reduced position'
+            : volatilityRatio > 1
+              ? 'Low volatility - increased position'
+              : 'Normal volatility - standard sizing',
       },
       partialExits: takeProfitTiers,
       layers,
-      note: 'Layer price offsets are in pips. Convert to price units using instrument pip-size. Use partialExits for multi-level TP strategy.',
+      executionEnabled: false,
+      note: 'Proposal only: sizing uses caller-supplied values and is not authorized for live execution. Layer offsets are in pips.',
     }
 
     res.status(200).json(result)

@@ -97,27 +97,14 @@ interface BotControlResponse {
   botStatus?: BotStatus;
 }
 
-// --- API Placeholder Functions ---
 async function startBotAPI(config: { operationModes: OperationMode[]; pairs: string[]; timeframe: string; newsFilter: boolean; volumeSpike: boolean }): Promise<BotControlResponse> {
-  console.log("API_CALL_PLACEHOLDER: Starting bot with config:", config);
-  await new Promise(resolve => setTimeout(resolve, 1500)); 
-
-  if (config.pairs.length === 0) return { success: false, message: "Cannot start bot: No trading pairs selected.", botStatus: 'error' };
-  if (config.operationModes.length === 0) return { success: false, message: "Cannot start bot: No operation mode selected.", botStatus: 'error' };
-
-  if (Math.random() > 0.2) { 
-    return { success: true, message: `Bot started on ${config.pairs.length} pairs using ${config.operationModes.join(' + ')} mode.`, botStatus: 'running' };
-  } else {
-    return { success: false, message: `Failed to start bot. Check system logs.`, botStatus: 'error' };
-  }
+  void config;
+  return { success: false, message: "Strategy execution is unavailable until a bot service is connected.", botStatus: 'error' };
 }
 
 async function stopBotAPI(): Promise<BotControlResponse> {
-  console.log("API_CALL_PLACEHOLDER: Stopping bot.");
-  await new Promise(resolve => setTimeout(resolve, 1000)); 
-  return { success: true, message: `Bot stopped successfully.`, botStatus: 'stopped' };
+  return { success: false, message: "No connected bot service is available to stop.", botStatus: 'error' };
 }
-// --- End API Placeholder Functions ---
 
 
 export function StrategyControlCard({

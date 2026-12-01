@@ -3,12 +3,15 @@
 import dynamic from 'next/dynamic'
 import React, { Suspense } from 'react'
 
-const NewsEventsCard = dynamic(() => import('./NewsEventsCard'), { ssr: false })
+const NewsEventsCardComponent = dynamic(
+  () => import('./NewsEventsCard').then(module => module.NewsEventsCard),
+  { ssr: false },
+)
 
-export default function LazyNewsEventsCard(props: any) {
+export default function LazyNewsEventsCard() {
   return (
     <Suspense fallback={<div className="h-40 w-full bg-slate-800 animate-pulse" />}>
-      <NewsEventsCard {...props} />
+      <NewsEventsCardComponent />
     </Suspense>
   )
 }

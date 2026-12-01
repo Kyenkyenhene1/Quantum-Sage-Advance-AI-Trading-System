@@ -1,16 +1,15 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { z } from 'zod'
 import { getExecutionIdentity } from '@/lib/auth'
-import { logExecution, readAuditLines } from '@/lib/audit'
-import initServerSentry from '@/lib/sentry.server'
-import Sentry from '@/lib/sentry.server'
+import { logExecution, readAuditLines, type AuditEntry } from '@/lib/audit'
+import Sentry, { initServerSentry } from '@/lib/sentry.server'
 
 const SignalSchema = z.object({
   signalId: z.string().min(1).max(128),
   modelId: z.string().min(1).max(80),
   modelVersion: z.string().min(1).max(80),
   symbol: z.string().regex(/^[A-Za-z0-9._-]{3,20}$/),
-  timeframe: z.string().regex(/^[MHDW]\d{1,2}$/),
+  timeframe: z.string().regex(/^(?:[MHDW]\d{1,2}|MN1)$/),
   signal: z.enum(['Buy', 'Sell', 'Hold']),
   confidence: z.number().finite().min(0).max(100),
   signalTime: z.string().datetime({ offset: true }),
@@ -120,7 +119,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   try {
     const modelVersion = getSingleQueryValue(req.query.modelVersion)
     const symbol = getSingleQueryValue(req.query.symbol)
-    const auditEntries = await readAuditLines(limit)
+    const auditEntries: AuditEntry[] = await readAuditLines(limit)
     const signalEntries = auditEntries
       .filter(entry =>
         entry.action === 'ml-model-signal' &&

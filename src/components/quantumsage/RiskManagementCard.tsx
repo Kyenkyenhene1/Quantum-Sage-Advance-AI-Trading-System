@@ -17,7 +17,6 @@ import { assessRiskSettings } from '@/ai/flows/assess-risk-settings';
 import type { AssessRiskSettingsInput, AssessRiskSettingsOutput } from '@/ai/types';
 import { Switch } from '@/components/ui/switch';
 import { cn } from '@/lib/utils';
-import { proposeOrder } from '@/lib/trade'
 
 const stopLossTypes = [
   "ATR Based (e.g., 2x ATR14)", 
@@ -42,10 +41,7 @@ interface RiskSettings {
   dynamicStopLoss: boolean;
 }
 
-// --- API Placeholder Functions ---
 async function fetchRiskSettingsAPI(): Promise<RiskSettings> {
-  console.log("API_CALL_PLACEHOLDER: Fetching risk settings.");
-  await new Promise(resolve => setTimeout(resolve, 400)); 
   return {
     riskPerTrade: 2,
     maxDailyTrades: 10,
@@ -55,21 +51,9 @@ async function fetchRiskSettingsAPI(): Promise<RiskSettings> {
   };
 }
 
-async function saveRiskSettingsAPI(settings: RiskSettings): Promise<{success: boolean, message: string}> {
-  console.log("API_CALL_PLACEHOLDER: Saving risk settings:", settings);
-  await new Promise(resolve => setTimeout(resolve, 700)); 
-  return { success: true, message: "Risk settings saved successfully." };
+async function saveRiskSettingsAPI(): Promise<{success: boolean, message: string}> {
+  return { success: false, message: "No risk-settings service is connected; these values are not persisted or enforced." };
 }
-
-// This is now a simplified placeholder for the dynamic SL type switching effect
-async function getNextDynamicStopLossType(currentType: string): Promise<string> {
-    await new Promise(resolve => setTimeout(resolve, Math.random() * 1500 + 500)); // random delay
-    const currentIndex = stopLossTypes.indexOf(currentType);
-    const nextIndex = (currentIndex + 1) % stopLossTypes.length;
-    return stopLossTypes[nextIndex];
-}
-// --- End API Placeholder Functions ---
-
 
 export function RiskManagementCard() {
   const [riskPerTrade, setRiskPerTrade] = useState([2]);
@@ -81,7 +65,7 @@ export function RiskManagementCard() {
   const { toast } = useToast();
 
   const [isDynamicStopLoss, setIsDynamicStopLoss] = useState(true);
-  const [dynamicSlDisplay, setDynamicSlDisplay] = useState<string>("Detecting...");
+  const [dynamicSlDisplay, setDynamicSlDisplay] = useState<string>("Not connected");
 
   // State for AI Assessment Dialog
   const [aiAssessment, setAiAssessment] = useState<AssessRiskSettingsOutput | null>(null);
@@ -122,42 +106,13 @@ export function RiskManagementCard() {
   }, [toast]);
 
   useEffect(() => {
-    let intervalId: NodeJS.Timeout;
-    if (isDynamicStopLoss && !isLoading) {
-      const cycleSlTypes = async () => {
-        setDynamicSlDisplay(prev => getNextDynamicStopLossType(prev).then(newType => {
-          setDynamicSlDisplay(newType);
-          return newType;
-        }).catch(() => "Error") as any);
-      };
-      
-      // Initial fetch
-      getNextDynamicStopLossType(stopLossType).then(setDynamicSlDisplay);
-      
-      // Start cycling
-      intervalId = setInterval(cycleSlTypes, 3000); // Cycle every 3 seconds
-    } else {
-      setDynamicSlDisplay("Disabled");
-    }
-
-    return () => {
-      if (intervalId) {
-        clearInterval(intervalId);
-      }
-    };
-  }, [isDynamicStopLoss, isLoading, stopLossType]);
+    setDynamicSlDisplay(isDynamicStopLoss ? "Not connected" : "Disabled");
+  }, [isDynamicStopLoss]);
 
   const handleSaveSettings = async () => {
     setIsSaving(true);
-    const currentSettings: RiskSettings = {
-      riskPerTrade: riskPerTrade[0],
-      maxDailyTrades,
-      stopLossType,
-      takeProfitRatio,
-      dynamicStopLoss: isDynamicStopLoss,
-    };
     try {
-        const result = await saveRiskSettingsAPI(currentSettings);
+        const result = await saveRiskSettingsAPI();
         if (result.success) {
           toast({ title: "Settings Saved", description: result.message });
         } else {
@@ -181,7 +136,6 @@ export function RiskManagementCard() {
       maxDailyTrades,
       stopLossType: isDynamicStopLoss ? `Dynamic (${dynamicSlDisplay})` : stopLossType,
       takeProfitRatio,
-      currentMarketVolatility: 'Medium', // Example value
     };
 
     try {
@@ -205,6 +159,9 @@ export function RiskManagementCard() {
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-6">
+        <p className="text-sm text-muted-foreground">
+          Preview only: settings are not persisted or applied to live trading.
+        </p>
         {isLoading ? (
           <>
             <div className="space-y-2">
@@ -349,7 +306,7 @@ export function RiskManagementCard() {
                               <Input type="number" value={simConfidence} onChange={e => setSimConfidence(parseInt(e.target.value || '0'))} aria-label="Confidence" />
                               <Input type="number" value={simThreshold} onChange={e => setSimThreshold(parseInt(e.target.value || '0'))} aria-label="Threshold" />
                               <div className="self-center text-xs text-muted-foreground">
-                                Live execution is handled by a trusted server-side EA.
+                                Proposal preview only. Live execution is disabled.
                               </div>
                               <div className="flex items-center gap-2">
                                 <Button
@@ -361,6 +318,7 @@ export function RiskManagementCard() {
                                         direction: simDirection,
                                         entryPrice: simEntryPrice,
                                         accountBalance: 10000,
+                                        riskPerTradePct: riskPerTrade[0],
                                         stopLossPips: simStopLossPips,
                                         pipValuePerLot: simPipValuePerLot,
                                         confidence: simConfidence,

@@ -40,6 +40,7 @@ describe('place-order API handler', () => {
     await placeOrderHandler(req, res)
     expect(res.statusCode).toBe(200)
     expect(res._body.ok).toBe(true)
+    expect(res._body.executionEnabled).toBe(false)
     expect(res._body.baseLots).toBeGreaterThan(0)
     expect(Array.isArray(res._body.layers)).toBe(true)
   })
@@ -59,6 +60,32 @@ describe('place-order API handler', () => {
     await placeOrderHandler(req, res)
     expect(res.statusCode).toBe(200)
     expect(res._body.totalRisk).toBeLessThanOrEqual(200)
+    expect(res._body.executionEnabled).toBe(false)
+  })
+
+  it('can skip volatility adjustment for broker-calculated EA sizing', async () => {
+    const req = makeReq('POST', {
+      pair: 'EURUSD',
+      direction: 'Buy',
+      entryPrice: 1.1,
+      accountBalance: 10000,
+      stopLossPips: 50,
+      pipValuePerLot: 10,
+      riskPerTradePct: 1,
+      currentATR: 60,
+      applyVolatilityAdjustment: false,
+    })
+    const res = makeRes()
+    await placeOrderHandler(req, res)
+
+    expect(res.statusCode).toBe(200)
+    expect(res._body.baseLots).toBe(0.2)
+    expect(res._body.volatilityAdjustment).toMatchObject({
+      enabled: false,
+      currentATR: null,
+      adjustmentRatio: 1,
+      note: 'Disabled by request',
+    })
   })
 
   it('rejects invalid numeric order input', async () => {

@@ -11,10 +11,12 @@ export function initTracing(serviceName = 'quantumsage-app') {
     instrumentations: [getNodeAutoInstrumentations()],
     serviceName,
   })
-  sdk.start().catch((e) => {
+  try {
+    sdk.start()
+  } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('Tracing start failed', e)
-  })
+  }
   return sdk
 }
 

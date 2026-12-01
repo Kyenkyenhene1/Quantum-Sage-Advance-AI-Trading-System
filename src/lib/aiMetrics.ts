@@ -41,7 +41,7 @@ export function getAIMetricsPrometheus() {
   let lines: string[] = []
   metrics.forEach((v, k) => {
     const label = k.replace(/"/g, '\\"')
-    const meta = `label=\"${label}\",env=\"${env}\",model_version=\"${modelVersion}\"`
+    const meta = `label="${label}",env="${env}",model_version="${modelVersion}"`
     lines.push(`ai_calls_total{${meta}} ${v.calls}`)
     lines.push(`ai_errors_total{${meta}} ${v.errors}`)
     lines.push(`ai_latency_ms_sum{${meta}} ${v.totalLatencyMs}`)

@@ -6,6 +6,7 @@ dist/
 coverage/
 /.vscode/
 *.log
+*.ex5
 logs/
 data/
 .venv/

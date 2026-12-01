@@ -29,7 +29,7 @@ export async function recordExecutionAttempt(accountId = 'anonymous'): Promise<n
   }
   // in-memory fallback
   // store under global (module-scoped) map
-  ;(global as any)._exec_counts = (global as any)._exec_counts || {}
+  (global as any)._exec_counts = (global as any)._exec_counts || {}
   const m = (global as any)._exec_counts
   const today = todayKey()
   const k = `${accountId}:${today}`
@@ -53,7 +53,7 @@ export async function tryReserveDailyExecutionSlot(accountId: string, maxDaily: 
     return Number(count) > 0
   }
 
-  ;(global as any)._exec_counts = (global as any)._exec_counts || {}
+  (global as any)._exec_counts = (global as any)._exec_counts || {}
   const m = (global as any)._exec_counts
   const today = todayKey()
   const k = `${accountId}:${today}`

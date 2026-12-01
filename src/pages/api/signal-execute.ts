@@ -1,13 +1,7 @@
 import type { NextApiRequest, NextApiResponse } from 'next'
 import { z } from 'zod'
-import { computePositionSize, computeAggregateRisk, computeVolatilityAdjustedLots, computePartialExitLevels, checkDrawdownLimits, LayerConfig } from '@/lib/risk'
-import { tryReserveDailyExecutionSlot } from '@/lib/executionMetrics'
-import { recordAICallStart, recordAICallEnd, recordExecutedOrder } from '@/lib/aiMetrics'
-import { initTracing } from '@/lib/tracing'
-import { executionAttempts, executionFailures, executionLatency, executedOrders as metricsExecutedOrders } from '@/lib/metrics'
-import initServerSentry from '@/lib/sentry.server'
-import Sentry from '@/lib/sentry.server'
-import { logExecution } from '@/lib/audit'
+import { computePositionSize, computeAggregateRisk, computeVolatilityAdjustedLots, computePartialExitLevels, LayerConfig } from '@/lib/risk'
+import { initServerSentry } from '@/lib/sentry.server'
 import { getExecutionIdentity } from '@/lib/auth'
 
 const SignalSchema = z.object({
@@ -17,13 +11,11 @@ const SignalSchema = z.object({
   accountBalance: z.number().finite().positive(),
   stopLossPips: z.number().finite().positive(),
   pipValuePerLot: z.number().finite().positive(),
+  riskPerTradePct: z.number().finite().positive().max(5).optional(),
   confidence: z.number().finite().min(0).max(100),
   confidenceThreshold: z.number().finite().min(0).max(100).optional(),
   autoExecute: z.boolean().optional(),
   currentATR: z.number().finite().positive().optional(),
-  dailyLoss: z.number().finite().min(0).optional(),
-  weeklyLoss: z.number().finite().min(0).optional(),
-  consecutiveLosses: z.number().int().min(0).optional(),
   layerConfig: z
     .object({
       layers: z.number().int().min(1).max(10).optional(),
@@ -54,18 +46,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     accountBalance,
     stopLossPips,
     pipValuePerLot,
+    riskPerTradePct = 1,
     confidence,
     confidenceThreshold = 80,
     autoExecute = false,
     currentATR = 30, // Default ATR baseline
-    dailyLoss = 0,
-    weeklyLoss = 0,
-    consecutiveLosses = 0,
     layerConfig,
   } = parsed.data
 
   const shouldExecute = autoExecute && confidence >= confidenceThreshold
-  let accountId = 'signal-preview'
   if (shouldExecute) {
     const identity = getExecutionIdentity(req)
     if (!identity.ok) {
@@ -80,48 +69,10 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       })
       return
     }
-    accountId = identity.accountId
-  }
-
-  const ctxMetric = recordAICallStart('signalExecute', process.env.AI_MODEL_VERSION)
-
-  // DRAWDOWN CHECK: Prevent trading if limits breached
-  const dailyLimitPct = Number.parseFloat(process.env.DAILY_DRAWDOWN_LIMIT_PCT || '2.0')
-  const weeklyLimitPct = Number.parseFloat(process.env.WEEKLY_DRAWDOWN_LIMIT_PCT || '5.0')
-  const maxConsecutiveL = Number.parseInt(process.env.MAX_CONSECUTIVE_LOSSES || '3', 10)
-  if (
-    !Number.isFinite(dailyLimitPct) || dailyLimitPct <= 0 ||
-    !Number.isFinite(weeklyLimitPct) || weeklyLimitPct <= 0 ||
-    !Number.isSafeInteger(maxConsecutiveL) || maxConsecutiveL <= 0
-  ) {
-    recordAICallEnd(ctxMetric, new Error('Drawdown limits are misconfigured'))
-    res.status(503).json({ ok: false, error: 'Drawdown limits are misconfigured' })
-    return
-  }
-
-  const drawdownState = checkDrawdownLimits(
-    dailyLoss,
-    weeklyLoss,
-    consecutiveLosses,
-    dailyLimitPct,
-    weeklyLimitPct,
-    maxConsecutiveL,
-    accountBalance,
-  )
-
-  if (
-    drawdownState.isDailyLimitBreached ||
-    drawdownState.isWeeklyLimitBreached ||
-    drawdownState.isConsecutiveLossLimitBreached
-  ) {
-    Sentry.captureMessage(
-      `Trading halt limit breached: daily=${drawdownState.isDailyLimitBreached}, weekly=${drawdownState.isWeeklyLimitBreached}, consecutive=${drawdownState.isConsecutiveLossLimitBreached}`,
-    )
-    recordAICallEnd(ctxMetric, new Error('Drawdown limit breached'))
-    res.status(429).json({
+    res.status(503).json({
       ok: false,
-      error: 'Trading halted due to drawdown limits',
-      drawdownState,
+      error: 'Live execution is disabled until broker-trusted account, instrument, and drawdown data are integrated',
+      executionEnabled: false,
     })
     return
   }
@@ -136,13 +87,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     // Apply the aggregate-risk ceiling to the final layered position size.
     const maxAggregateRiskPct = Number.parseFloat(process.env.MAX_AGGREGATE_RISK_PCT || '2')
     if (!Number.isFinite(maxAggregateRiskPct) || maxAggregateRiskPct <= 0) {
-      recordAICallEnd(ctxMetric, new Error('MAX_AGGREGATE_RISK_PCT is misconfigured'))
       res.status(503).json({ ok: false, error: 'Aggregate risk limit is misconfigured' })
       return
     }
 
     // VOLATILITY-ADJUSTED POSITION SIZING
-    let baseLots = computePositionSize({ accountBalance, riskPerTradePct: 1, stopLossPips, pipValuePerLot })
+    let baseLots = computePositionSize({ accountBalance, riskPerTradePct, stopLossPips, pipValuePerLot })
     const adjustedLots = computeVolatilityAdjustedLots(baseLots, currentATR)
     const volatilityAdjustmentRatio = baseLots > 0 ? adjustedLots / baseLots : 0
 
@@ -151,7 +101,6 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     let agg = computeAggregateRisk(baseLots, cfg, stopLossPips, pipValuePerLot)
     if (!Number.isFinite(baseLots) || !Number.isFinite(agg.totalRisk)) {
       res.status(400).json({ ok: false, error: 'Order values exceed supported numeric limits' })
-      recordAICallEnd(ctxMetric, new Error('Order values exceed supported numeric limits'))
       return
     }
     const aggregateRiskLimit = (accountBalance * maxAggregateRiskPct) / 100
@@ -177,9 +126,13 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       entryPrice,
       accountBalance,
       pipValuePerLot,
+      riskPerTradePct,
       confidence,
       confidenceThreshold,
       autoExecute,
+      executionEnabled: false,
+      mode: 'proposal-only',
+      note: 'Sizing uses caller-supplied values and is not authorized for live execution.',
       baseLots: Number(baseLots.toFixed(4)),
       totalLots: Number(agg.totalLots.toFixed(4)),
       totalRisk: Number(agg.totalRisk.toFixed(2)),
@@ -189,103 +142,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         note: volatilityAdjustmentRatio < 1 ? 'High volatility - reduced position' : volatilityAdjustmentRatio > 1 ? 'Low volatility - increased position' : 'Normal volatility - standard sizing',
       },
       partialExits: takeProfitTiers,
-      drawdownState: {
-        dailyLoss: Number(drawdownState.dailyLoss.toFixed(2)),
-        weeklyLoss: Number(drawdownState.weeklyLoss.toFixed(2)),
-        consecutiveLosses: drawdownState.consecutiveLosses,
-        isConsecutiveLossLimitBreached: drawdownState.isConsecutiveLossLimitBreached,
-        dailyLimitPct,
-        weeklyLimitPct,
-      },
       layers: agg.layers.map((l, i) => ({ index: i, lots: Number(l.lots.toFixed(4)), priceOffsetPips: l.price, riskAmount: Number(l.riskAmount.toFixed(2)) })),
     }
 
-    // If criteria met and autoExecute requested, forward to executor
-    if (shouldExecute) {
-      const executorUrl = process.env.ORDER_EXECUTOR_URL
-      const executorKey = process.env.ORDER_EXECUTOR_API_KEY
-      if (!executorUrl || !executorKey) {
-        recordAICallEnd(ctxMetric, new Error('Executor is not fully configured'))
-        res.status(503).json({ ok: false, error: 'Executor is not fully configured' })
-        return
-      }
-
-      const maxDaily = Number.parseInt(process.env.MAX_DAILY_TRADES_PER_ACCOUNT || '20', 10)
-      if (!Number.isSafeInteger(maxDaily) || maxDaily <= 0) {
-        recordAICallEnd(ctxMetric, new Error('Daily trade limit is misconfigured'))
-        res.status(503).json({ ok: false, error: 'Daily trade limit is misconfigured' })
-        return
-      }
-      const reserved = await tryReserveDailyExecutionSlot(accountId, maxDaily)
-      if (!reserved) {
-        Sentry.captureMessage(`Daily trade cap reached for ${accountId}`)
-        recordAICallEnd(ctxMetric, new Error('Daily trade cap reached'))
-        res.status(429).json({ ok: false, error: 'Daily trade cap reached' })
-        return
-      }
-
-      const execBody = {
-        pair,
-        direction,
-        entryPrice,
-        accountBalance,
-        pipValuePerLot,
-        layers: responsePayload.layers,
-        baseLots: responsePayload.baseLots,
-        totalLots: responsePayload.totalLots,
-        stopLossPips,
-        accountId,
-      }
-
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${executorKey}`,
-      }
-
-      try {
-        initTracing()
-        const start = Date.now()
-        executionAttempts.inc({ env: process.env.NODE_ENV || 'development' })
-        const r = await fetch(executorUrl, { method: 'POST', headers, body: JSON.stringify(execBody) })
-        const text = await r.text()
-        const latency = (Date.now() - start) / 1000
-        try { executionLatency.observe({ env: process.env.NODE_ENV || 'development' }, latency) } catch {}
-        let parsedBody: any = null
-        const ct = r.headers.get('content-type') || ''
-        if (ct.includes('application/json')) {
-          try { parsedBody = JSON.parse(text) } catch { parsedBody = text }
-        }
-        responsePayload.executeResult = { ok: r.ok, status: r.status, body: parsedBody ?? text }
-        Sentry.captureMessage(`Auto-execution attempt for ${accountId} pair=${pair} confidence=${confidence}`)
-        try {
-          await logExecution({ accountId, action: 'auto-execute', payload: execBody, executorResponse: parsedBody ?? text, status: r.ok ? 'ok' : 'error' })
-        } catch (e) {
-          Sentry.captureException(e)
-        }
-        if (!r.ok) {
-          try { executionFailures.inc({ env: process.env.NODE_ENV || 'development' }) } catch {}
-          const error = new Error(`Executor returned ${r.status}`)
-          recordAICallEnd(ctxMetric, error)
-          res.status(502).json({ ...responsePayload, ok: false, error: 'Executor error' })
-          return
-        } else {
-          try { metricsExecutedOrders.inc({ env: process.env.NODE_ENV || 'development', model_version: process.env.AI_MODEL_VERSION || 'unknown' }) } catch {}
-          try { recordExecutedOrder() } catch {}
-        }
-      } catch (err: any) {
-        Sentry.captureException(err)
-        try { executionFailures.inc({ env: process.env.NODE_ENV || 'development' }) } catch {}
-        recordAICallEnd(ctxMetric, err)
-        res.status(502).json({ ...responsePayload, ok: false, error: 'Executor request failed' })
-        return
-      }
-    }
-    recordAICallEnd(ctxMetric)
-
     res.status(200).json(responsePayload)
   } catch (err: any) {
-    Sentry.captureException(err)
-    recordAICallEnd(ctxMetric, err)
     res.status(500).json({ ok: false, error: 'Internal error' })
   }
 }
